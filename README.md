@@ -52,7 +52,7 @@ All fields are optional. Configure them either on the bundle row, or — once th
 ```yaml
 - id: voice
   config:
-    model: onnx-community/whisper-small  # a Hugging Face Whisper ONNX id | a local dir
+    model: onnx-community/whisper-medium  # a Hugging Face Whisper ONNX id | a local dir
     language: auto                       # 'auto' | 'zh' | 'en' | ...
     dtype: q8                            # 'q8' | 'fp32' | 'q4'
     dir: ''                              # model cache + recordings dir; empty = ~/.dsh/voice
@@ -60,7 +60,7 @@ All fields are optional. Configure them either on the bundle row, or — once th
 
 The effective model is resolved in two layers:
 
-1. **Schema default** — `onnx-community/whisper-small` (q8, downloaded on first use).
+1. **Schema default** — `onnx-community/whisper-medium` (q8, downloaded on first use).
 2. **cordis.patch.yml** — the plugin's `model` config overrides the default per deployment.
 
 Switching models downloads the new one on first use after the switch; the
@@ -102,8 +102,8 @@ The browser mic button records, decodes to 16 kHz mono PCM in the browser, and
 
 | id | approx. size | notes |
 | --- | --- | --- |
-| `onnx-community/whisper-small` | ~250 MB | q8, the default |
-| `onnx-community/whisper-medium` | ~0.8 GB | |
+| `onnx-community/whisper-small` | ~250 MB | lighter option |
+| `onnx-community/whisper-medium` | ~0.8 GB | q8, the default |
 | `onnx-community/whisper-large-v3` | ~1.6 GB | |
 
 Models are cached under `~/.dsh/voice/models` after the first download.

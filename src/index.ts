@@ -11,7 +11,7 @@
  * downloaded from the Hugging Face Hub on first use.
  *
  * The effective model is configurable in two layers: the schema default is
- * `onnx-community/whisper-small`, and the plugin's cordis.patch.yml `config.model`
+ * `onnx-community/whisper-medium`, and the plugin's cordis.patch.yml `config.model`
  * entry overrides it per deployment. Switching models downloads the new one on
  * first use after the switch; the superseded pipeline is disposed once no
  * transcription is using it.
@@ -52,11 +52,11 @@ declare module 'cordis' {
 }
 
 /**
- * Default model: a quantized whisper-small ONNX from the Hugging Face Hub,
+ * Default model: a quantized whisper-medium ONNX from the Hugging Face Hub,
  * downloaded into `<dir>/models` on first use. Use any other Whisper ONNX id
  * (e.g. `onnx-community/whisper-medium`) or a local model directory instead.
  */
-export const DEFAULT_MODEL = 'onnx-community/whisper-small'
+export const DEFAULT_MODEL = 'onnx-community/whisper-medium'
 
 /** Default transcription language (`auto` lets the model detect it). */
 const DEFAULT_LANGUAGE = 'auto'
@@ -124,8 +124,8 @@ export interface RecordingSession {
 export interface Config {
   /**
    * Model to transcribe with: a Hugging Face Whisper ONNX id (e.g.
-   * `onnx-community/whisper-small`), or a local model directory path. The
-   * default downloads `onnx-community/whisper-small` on first use.
+   * `onnx-community/whisper-medium`), or a local model directory path. The
+   * default downloads `onnx-community/whisper-medium` on first use.
    */
   model?: string
   /** Transcription language; `auto` detects per utterance, `zh`/`en`/… pins it. */
