@@ -18,46 +18,49 @@ browser and needs nothing extra.
 
 ## Install
 
+`dsh-voice` is a Cordis plugin you add to a `dsh` profile. First add the
+package to the profile (this forwards to `pnpm add` inside the profile
+directory):
+
 ```sh
-npm install @deepseek-ai/dsh-voice
-# or
-pnpm add @deepseek-ai/dsh-voice
+dsh plugin --profile web add @deepseek-ai/dsh-voice
 ```
 
-The package must be composed into a `dsh` deployment. In `cordis.yml`:
+Then declare it in the profile's patch layer
+(`~/.dsh/profiles/web/cordis.patch.yml`):
 
 ```yaml
-plugins:
-  '@deepseek-ai/dsh-voice': {}
+- insert:
+    - id: voice
+      name: '@deepseek-ai/dsh-voice'
 ```
 
-Or in a profile's `cordis.patch.yml` (the web-app / tui bundles ship it by
-default as the `voice` row):
-
-```yaml
-- id: voice
-  name: '@deepseek-ai/dsh-voice'
-```
+> When running from the `deepseek-harness` monorepo, the `web` and `tui`
+> bundles already ship a `voice` row, so the `insert` above is only needed for
+> out-of-tree (npm/GitHub) installs.
 
 ## Configuration
 
-All fields are optional and default to the values below. The same schema backs
-the `voice` settings namespace, so a per-user override is available in the web
-settings page.
+All fields are optional. Configure them either on the `insert` row above, or —
+when the `voice` row already exists — by patching it by `id`:
 
 ```yaml
-plugins:
-  '@deepseek-ai/dsh-voice':
+# ~/.dsh/profiles/web/cordis.patch.yml
+- id: voice
+  config:
     model: onnx-community/whisper-small  # a Hugging Face Whisper ONNX id | a local dir
     language: auto                       # 'auto' | 'zh' | 'en' | ...
     dtype: q8                            # 'q8' | 'fp32' | 'q4'
     dir: ''                              # model cache + recordings dir; empty = <dshHome>/voice
 ```
 
+The same schema backs the `voice` settings namespace, so the model can also be
+picked in the web settings page (per-user).
+
 The effective model is resolved in three layers:
 
 1. **Schema default** — `onnx-community/whisper-small` (q8, downloaded on first use).
-2. **cordis.yml** — the plugin's `model` entry overrides the default per deployment.
+2. **cordis.patch.yml** — the plugin's `model` config overrides the default per deployment.
 3. **Settings** — the `voice` settings namespace overrides both per user.
 
 Switching models downloads the new one on first use after the switch; the
@@ -111,14 +114,6 @@ Presets: `onnx-community/whisper-small`, `onnx-community/whisper-medium`,
 | `onnx-community/whisper-large-v3` | ~1.6 GB | |
 
 Models are cached under `<dshHome>/voice/models` after the first download.
-
-## Developing
-
-This plugin is developed inside the
-[`deepseek-harness`](https://github.com/deepseek-ai/deepseek-harness) monorepo
-(at `packages/voice/dsh-voice`); this repository is the published mirror. See
-[PUBLISHING.md](PUBLISHING.md) for how it is extracted and rebuilt, and how to
-publish it to the `dsh-plugin` community.
 
 ## License
 
