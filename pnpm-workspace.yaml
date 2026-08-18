@@ -1,0 +1,7 @@
+allowBuilds:
+  # Pulled in by @huggingface/transformers (local Whisper). All three ship
+  # prebuilt platform binaries via optionalDependencies — their lifecycle
+  # scripts are no-ops we don't need, so we deny them.
+  onnxruntime-node: false
+  protobufjs: false
+  sharp: false

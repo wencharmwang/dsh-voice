@@ -1,4 +1,4 @@
-# `@deepseek-ai/dsh-voice`
+# `dsh-voice`
 
 Voice input for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`).
 
@@ -18,50 +18,50 @@ browser and needs nothing extra.
 
 ## Install
 
-`dsh-voice` is a Cordis plugin you add to a `dsh` profile. First add the
-package to the profile (this forwards to `pnpm add` inside the profile
-directory):
+`dsh-voice` is a bundle you add to a `dsh` profile. From npm:
 
 ```sh
-dsh plugin --profile web add @deepseek-ai/dsh-voice
+dsh plugin --profile web add dsh-voice
 ```
 
-Then declare it in the profile's patch layer
-(`~/.dsh/profiles/web/cordis.patch.yml`):
+Or straight from this repository (pnpm runs the `prepare` build on install):
+
+```sh
+dsh plugin --profile web add github:wencharmwang/dsh-voice
+```
+
+> pnpm ≥10 refuses to run a git dependency's `prepare` script until it is
+> allowlisted. If the first `add` fails, copy the printed package key into the
+> profile's `pnpm-workspace.yaml` under `allowBuilds` and re-run the add.
+
+The bundle declares its own `cordis.patch.yml`, so `dsh plugin add` both
+installs the package and activates the `voice` row. For a manual profile you
+can declare the row yourself in `~/.dsh/profiles/web/cordis.patch.yml`:
 
 ```yaml
 - insert:
     - id: voice
-      name: '@deepseek-ai/dsh-voice'
+      name: dsh-voice
 ```
-
-> When running from the `deepseek-harness` monorepo, the `web` and `tui`
-> bundles already ship a `voice` row, so the `insert` above is only needed for
-> out-of-tree (npm/GitHub) installs.
 
 ## Configuration
 
-All fields are optional. Configure them either on the `insert` row above, or —
-when the `voice` row already exists — by patching it by `id`:
+All fields are optional. Configure them either on the bundle row, or — once the
+`voice` row exists — by patching it by `id` in the profile's `cordis.patch.yml`:
 
 ```yaml
-# ~/.dsh/profiles/web/cordis.patch.yml
 - id: voice
   config:
     model: onnx-community/whisper-small  # a Hugging Face Whisper ONNX id | a local dir
     language: auto                       # 'auto' | 'zh' | 'en' | ...
     dtype: q8                            # 'q8' | 'fp32' | 'q4'
-    dir: ''                              # model cache + recordings dir; empty = <dshHome>/voice
+    dir: ''                              # model cache + recordings dir; empty = ~/.dsh/voice
 ```
 
-The same schema backs the `voice` settings namespace, so the model can also be
-picked in the web settings page (per-user).
-
-The effective model is resolved in three layers:
+The effective model is resolved in two layers:
 
 1. **Schema default** — `onnx-community/whisper-small` (q8, downloaded on first use).
 2. **cordis.patch.yml** — the plugin's `model` config overrides the default per deployment.
-3. **Settings** — the `voice` settings namespace overrides both per user.
 
 Switching models downloads the new one on first use after the switch; the
 superseded pipeline is disposed once no transcription is using it.
@@ -98,13 +98,6 @@ bytes, or a path to a WAV file. Use `format` to hint the byte layout:
 The browser mic button records, decodes to 16 kHz mono PCM in the browser, and
 `POST`s it as `audio/l16;rate=16000`.
 
-## Settings
-
-The web settings page exposes a **Voice** card that edits the `model` field of
-the `voice` namespace (the `@deepseek-ai/dsh-client-ui-settings-plugins` card).
-Presets: `onnx-community/whisper-small`, `onnx-community/whisper-medium`,
-`onnx-community/whisper-large-v3`.
-
 ## Models
 
 | id | approx. size | notes |
@@ -113,7 +106,15 @@ Presets: `onnx-community/whisper-small`, `onnx-community/whisper-medium`,
 | `onnx-community/whisper-medium` | ~0.8 GB | |
 | `onnx-community/whisper-large-v3` | ~1.6 GB | |
 
-Models are cached under `<dshHome>/voice/models` after the first download.
+Models are cached under `~/.dsh/voice/models` after the first download.
+
+## Developing
+
+This plugin is a self-contained bundle — it builds independently with
+`pnpm install && pnpm run build` (no monorepo checkout required). The `prepare`
+script runs the same build on git/tarball installs. See
+[PUBLISHING.md](PUBLISHING.md) for how to publish it to the `dsh-plugin`
+community.
 
 ## License
 

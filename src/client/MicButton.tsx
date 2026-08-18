@@ -7,8 +7,7 @@
  * zero cost.
  */
 import { useEffect, useRef, useState } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import type { NS } from './locales.ts'
+import type { zh } from './locales.ts'
 import css from './MicButton.module.css'
 
 /** Minimal owner + provide share this entry reads (InputZone owner + inputActions provider). */
@@ -17,6 +16,8 @@ export interface MicButtonProps {
   input: { draft: string }
   /** Public draft write path; absent when the provider is composed out. */
   inputActions?: { setDraft(text: string): void }
+  /** Locale seat injected by the slot framework for entries declaring `locale:`. */
+  t: (key: keyof typeof zh) => string
 }
 
 /** Button phase: idle mic, live recording, or awaiting the transcript. */
@@ -109,7 +110,7 @@ async function blobToPcm16(blob: Blob): Promise<Int16Array> {
  * @param props - InputZone owner share, the provided draft write path, and the locale seat.
  * @returns the mic control, or nothing when the browser cannot record.
  */
-export function MicButton({ input, inputActions, t }: MicButtonProps & PropsLocale<typeof NS>) {
+export function MicButton({ input, inputActions, t }: MicButtonProps) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [notice, setNotice] = useState<Notice | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)

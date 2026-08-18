@@ -1,105 +1,77 @@
-# Publishing `@deepseek-ai/dsh-voice` to the plugin community
+# Publishing `dsh-voice` to the plugin community
 
-DeepSeek Harness plugins are discovered through the
-[`dsh-plugin`](https://github.com/topics/dsh-plugin) GitHub topic. To publish
-`dsh-voice` so other developers can find and use it, do three things: put it in
-its own repository, tag that repository with `dsh-plugin`, and (optionally)
-publish it to npm.
+`dsh-voice` is already a self-contained bundle: `package.json` declares
+`dsh.bundle`, `cordis.patch.yml` contributes the `voice` row, and the
+`prepare` script builds from source on git/tarball installs. Publishing means
+making it discoverable and installable — nothing about the code has to change.
 
-## 1. Extract the package into its own repository
-
-The plugin currently lives in the `deepseek-harness` monorepo at
-`packages/voice/dsh-voice/`. Create a standalone repository for it:
-
-```sh
-# Inside the deepseek-harness checkout:
-cd /path/to/deepseek-harness
-
-# Split the subtree into a new branch containing only the plugin:
-git subtree split --prefix=packages/voice/dsh-voice -b dsh-voice
-
-# Create the new repo and push:
-mkdir ../dsh-voice && cd ../dsh-voice && git init
-git pull ../deepseek-harness dsh-voice
-git remote add origin git@github.com:<you>/dsh-voice.git
-git push -u origin main
-```
-
-### Files to add to the standalone repo
+## Repository layout
 
 ```text
-LICENSE          # copy the MIT license (the monorepo root LICENSE)
-.gitignore       # node_modules/, lib/, *.tsbuildinfo
-README.md        # already ships with the package
+dsh-voice/
+├── package.json            # dsh.bundle + dsh.client manifest, prepare script
+├── cordis.patch.yml        # the layer applied when a profile lists this bundle
+├── src/index.ts            # host half: ctx.stt service + /voice/* routes
+├── src/client/             # browser half: composer mic button
+├── tsconfig*.json          # self-contained (no monorepo project references)
+├── tsdown*.config.ts       # self-contained node + client bundles
+├── scripts/prepare.mjs     # builds lib/ on git/tarball installs
+└── scripts/css-inline.ts   # CSS-Module → inline <style> plugin
 ```
 
-## 2. Point `workspace:` dependencies at published versions
+## 1. Publish to npm
 
-In the standalone repo, replace every `workspace:^` range in `package.json`
-with a real npm range. As of this writing the `dsh` family publishes
-`0.1.0-rc.5`:
-
-```jsonc
-{
-  "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.1",
-    "@huggingface/transformers": "^3.0.0",
-    "react": "^18.2.0"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-client-locale": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-client-runtime": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-home-paths": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-host-webserver": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-invariants": "^0.1.0-rc.5",
-    "@deepseek-ai/dsh-settings": "^0.1.0-rc.5"
-  }
-  // …devDependencies likewise, plus @types/react "~18.3.1"
-}
+```sh
+npm login
+pnpm run build              # produces lib/index.js, lib/client.js, lib/types
+npm publish --access public
 ```
 
-The standalone repo builds with its own `tsconfig*.json` + `tsdown.config.ts`;
-pin `tsdown` and `typescript` as devDependencies and run `pnpm install && pnpm run bundle`.
+Then users install with:
 
-> Note: no model ships in the package — the default
-> `onnx-community/whisper-small` is downloaded from the Hugging Face Hub into
-> `<dshHome>/voice/models` on first use, keeping the repo and npm tarball small.
+```sh
+dsh plugin --profile web add dsh-voice
+```
 
-## 3. Tag the repository with `dsh-plugin`
+## 2. Tag the repository with `dsh-plugin`
 
-On GitHub, open the repository → **Settings** → **Topics** (or add the topic at
-repo creation) and enter:
+On GitHub, open the repository → **Settings** → **Topics** and add:
 
 ```text
 dsh-plugin
 ```
 
-The plugin then appears at https://github.com/topics/dsh-plugin, matching the
-discoverability guidance in the DeepSeek Harness README.
+The plugin then appears at https://github.com/topics/dsh-plugin.
 
-## 4. Publish to npm (optional but recommended)
+## 3. List it in awesome-dsh-plugin (optional)
+
+Submit a PR to
+[awesome-dsh-plugin/awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)
+following their [contributing guide](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md).
+A listing is reviewed against the source: the plugin must install with
+`dsh plugin add` and do what its description says.
+
+## 4. Release from a git host (no npm)
+
+Users can install straight from the repository:
 
 ```sh
-npm login
-npm publish --access public
+dsh plugin --profile web add github:wencharmwang/dsh-voice
 ```
 
-Then users install it directly:
+pnpm runs the `prepare` script after checkout to build `lib/`. Because pnpm
+≥10 requires build allowlisting for git dependencies, the first `add` may
+fail — copy the printed package key into the profile's `pnpm-workspace.yaml`
+`allowBuilds` and re-run:
 
-```sh
-npm install @deepseek-ai/dsh-voice
+```yaml
+allowBuilds:
+  dsh-voice: true
 ```
-
-If publishing under your own scope, change `name` in `package.json` (e.g.
-`@<you>/dsh-voice`) and update the `repository`/`exports` references accordingly.
 
 ## Verification checklist
 
-- [ ] `git subtree split` produced a clean standalone tree
-- [ ] `workspace:` ranges replaced with published versions
-- [ ] `pnpm install && pnpm run bundle` succeeds in the standalone repo
+- [ ] `pnpm install && pnpm run build` succeeds on a fresh checkout
+- [ ] `lib/index.js`, `lib/client.js`, and `lib/types/**/*.d.ts` are produced
 - [ ] Repository has the `dsh-plugin` topic and shows on the topic page
-- [ ] `npm publish` succeeded and `npm install @deepseek-ai/dsh-voice` works
+- [ ] `dsh plugin --profile web add dsh-voice` installs and activates the `voice` row

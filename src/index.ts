@@ -10,38 +10,44 @@
  * float32 PCM in-process (no ffmpeg). The model is a quantized Whisper ONNX
  * downloaded from the Hugging Face Hub on first use.
  *
- * The effective model is configurable in three layers: the schema default is
- * `onnx-community/whisper-small`, the plugin's cordis.yml `model` entry
- * overrides it per deployment, and the `voice` settings namespace (the web
- * settings page) overrides both per user. Switching models downloads the new
- * one on first use after the switch; the superseded pipeline is disposed once
- * no transcription is using it.
+ * The effective model is configurable in two layers: the schema default is
+ * `onnx-community/whisper-small`, and the plugin's cordis.patch.yml `config.model`
+ * entry overrides it per deployment. Switching models downloads the new one on
+ * first use after the switch; the superseded pipeline is disposed once no
+ * transcription is using it.
  *
  * Microphone recording (for the TUI) still needs a system recorder — ffmpeg,
  * sox, or arecord — because Node has no portable way to capture an audio
  * input device; the transcription path itself is dependency-free.
  *
- * @module @deepseek-ai/dsh-voice
+ * @module dsh-voice
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
-import type { ServerResponse } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { Context, Service } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
-import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import { installSettingsSection, settingsNamespace } from '@deepseek-ai/dsh-settings'
-// Type-only: pulls the web-server Context merge (ctx.webServer) this package's
-// transcription routes register against.
-import type {} from '@deepseek-ai/dsh-host-webserver'
+import { Context, Service } from 'cordis'
+import z from 'schemastery'
 import { pipeline, type AutomaticSpeechRecognitionPipeline, type AutomaticSpeechRecognitionOutput, type DataType } from '@huggingface/transformers'
 
-declare module '@deepseek-ai/cordis' {
+/** Narrow local contract for the host web-server service (present in web deployments). */
+interface VoiceWebServer {
+  register(route: {
+    kind: 'exact' | 'prefix'
+    path: string
+    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+  }): () => void
+}
+
+declare module 'cordis' {
   interface Context {
     stt: SttService
+    /** Host web server; optional (absent in TUI-only deployments). */
+    webServer: VoiceWebServer
   }
 }
 
@@ -51,9 +57,6 @@ declare module '@deepseek-ai/cordis' {
  * (e.g. `onnx-community/whisper-medium`) or a local model directory instead.
  */
 export const DEFAULT_MODEL = 'onnx-community/whisper-small'
-
-/** The settings namespace this service's effective configuration lives under. */
-export const SETTINGS_NS = settingsNamespace('voice')
 
 /** Default transcription language (`auto` lets the model detect it). */
 const DEFAULT_LANGUAGE = 'auto'
@@ -250,7 +253,7 @@ export class SttService extends Service {
   private static readonly releasedPipelines = new WeakSet<AutomaticSpeechRecognitionPipeline>()
 
   private readonly dir: string
-  /** Authoritative config source: the settings scope while attached, the composition entry otherwise. */
+  /** Authoritative config source (the plugin config, resolved by the schema). */
   private source: () => Config
   /** The pipeline currently answering transcriptions. */
   private active: ActiveLoad | undefined
@@ -267,16 +270,8 @@ export class SttService extends Service {
   constructor(ctx: Context, public config: Config) {
     super(ctx, 'stt')
     const dir = config.dir ?? ''
-    this.dir = resolve(dir.length > 0 ? dir : join(resolveDshHome(), 'voice'))
+    this.dir = resolve(dir.length > 0 ? dir : join(homedir(), '.dsh', 'voice'))
     this.source = () => config
-    installSettingsSection(ctx, SETTINGS_NS, SttService.Config, config, {
-      setSource: (source) => {
-        this.source = source
-      },
-      onChange: () => {
-        this.startPreload()
-      },
-    })
   }
 
   /**
@@ -383,35 +378,6 @@ export class SttService extends Service {
   }
 
   /**
-   * Start loading the effective model in the background. The current pipeline
-   * stays active and answers transcriptions immediately; when the new one is
-   * ready it replaces the old one, which is disposed once no call is using it.
-   * A settings save triggers this so the download starts right away, not on
-   * the next voice input.
-   */
-  private startPreload(): void {
-    const key = this.currentKey()
-    if (this.active?.key === key) return
-    if (this.preloading?.key === key) return
-    console.error('[stt] startPreload: key=%s, active=%s, preloading=%s',
-      key, this.active?.key ?? 'none', this.preloading?.key ?? 'none')
-    const promise = this.loadPipelineForKey()
-    const entry: ActiveLoad = { key, promise }
-    this.preloading = entry
-    void promise.then((transcriber) => {
-      if (this.preloading !== entry) return
-      entry.pipe = transcriber
-      const old = this.active
-      this.active = entry
-      this.preloading = undefined
-      this.loaded = true
-      if (old !== undefined) this.releaseWhenIdle(old.promise)
-    }).catch(() => {
-      if (this.preloading === entry) this.preloading = undefined
-    })
-  }
-
-  /**
    * Return the pipeline for the effective key, loading it on first demand.
    * While a background preload is in progress the current pipeline answers
    * immediately; when the preload finishes the next call uses the new model
@@ -419,8 +385,6 @@ export class SttService extends Service {
    */
   private acquirePipeline(onProgress?: (downloadedBytes: number, totalBytes?: number) => void): Promise<AutomaticSpeechRecognitionPipeline> {
     const key = this.currentKey()
-    console.error('[stt] acquirePipeline: key=%s, active.key=%s, active=%s, preloading.key=%s',
-      key, this.active?.key ?? 'none', this.active !== undefined, this.preloading?.key ?? 'none')
     if (this.active?.key === key) return this.active.promise
     // A preload is in progress — keep using the current model so the caller
     // never waits for a download. The preload will promote to active when ready.

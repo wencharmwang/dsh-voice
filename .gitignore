@@ -1,4 +1,8 @@
 node_modules/
 lib/
 *.tsbuildinfo
+*.tgz
+coverage/
+.pnpm-store/
 .DS_Store
+*.log
